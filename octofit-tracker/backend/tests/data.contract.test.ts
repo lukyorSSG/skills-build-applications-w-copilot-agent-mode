@@ -11,6 +11,10 @@ describe('OctoFit data contract', () => {
     expect(error?.errors.name).toBeDefined();
     expect(error?.errors.email).toBeDefined();
     expect(error?.errors.fitnessGoal).toBeDefined();
+    const blank = new User({ name: ' ', email: ' ', fitnessGoal: ' ' }).validateSync();
+    expect(blank?.errors.name).toBeDefined();
+    expect(blank?.errors.email).toBeDefined();
+    expect(blank?.errors.fitnessGoal).toBeDefined();
   });
   it('requires teams to have a name, mascot, and members array', () => {
     const team = new Team({ name: 'Octocats', mascot: 'Mona', members: [] });
@@ -24,6 +28,9 @@ describe('OctoFit data contract', () => {
     const missing = new Team({}).validateSync();
     expect(missing?.errors.name).toBeDefined();
     expect(missing?.errors.mascot).toBeDefined();
+    const blank = new Team({ name: ' ', mascot: ' ', members: [] }).validateSync();
+    expect(blank?.errors.name).toBeDefined();
+    expect(blank?.errors.mascot).toBeDefined();
   });
   it('requires activities to connect users, teams, types, minutes, points, and dates', () => {
     const activity = new Activity({});
@@ -34,6 +41,7 @@ describe('OctoFit data contract', () => {
     expect(error?.errors.minutes).toBeDefined();
     expect(error?.errors.points).toBeDefined();
     expect(error?.errors.occurredAt).toBeDefined();
+    expect(new Activity({ type: ' ' }).validateSync()?.errors.type).toBeDefined();
   });
   it('defines workout suggestions with focus, duration, and difficulty', () => {
     const workout = new Workout({ title: 'Intervals' });
@@ -41,6 +49,9 @@ describe('OctoFit data contract', () => {
     expect(error?.errors.focus).toBeDefined();
     expect(error?.errors.minutes).toBeDefined();
     expect(error?.errors.difficulty).toBeDefined();
+    const blank = new Workout({ title: 'Intervals', focus: ' ', minutes: 30, difficulty: ' ' }).validateSync();
+    expect(blank?.errors.focus).toBeDefined();
+    expect(blank?.errors.difficulty).toBeDefined();
   });
 
   it('seeds representative data for all four capabilities idempotently', async () => {
@@ -65,6 +76,15 @@ describe('OctoFit data contract', () => {
         fitnessGoal: 'endurance',
       });
       await Team.updateOne({ _id: previousTeam._id }, { $addToSet: { members: existingMona._id } });
+      const previousMonaActivityAt = new Date('2026-01-10T12:00:00.000Z');
+      const previousMonaActivity = await Activity.create({
+        user: existingMona._id,
+        team: previousTeam._id,
+        type: 'run',
+        minutes: 30,
+        points: 30,
+        occurredAt: previousMonaActivityAt,
+      });
       const sentinelActivity = await Activity.create({
         user: sentinelUser._id,
         team: sentinelTeam._id,
@@ -110,6 +130,8 @@ describe('OctoFit data contract', () => {
       expect(seededTeam.members.map((member) => member.toString())).toContain(seededMona._id.toString());
       expect(retainedPreviousTeam.members.map((member) => member.toString())).not.toContain(seededMona._id.toString());
       expect(await Activity.exists({ user: seededMona._id, team: seededTeam._id, type: 'run' })).toBeTruthy();
+      expect(await Activity.exists({ _id: previousMonaActivity._id, team: seededTeam._id })).toBeTruthy();
+      expect(await Activity.countDocuments({ user: seededMona._id, type: 'run', occurredAt: previousMonaActivityAt })).toBe(1);
       expect(await User.exists({ _id: sentinelUser._id })).toBeTruthy();
       expect(await Team.exists({ _id: sentinelTeam._id })).toBeTruthy();
       expect(await Activity.exists({ _id: sentinelActivity._id })).toBeTruthy();
